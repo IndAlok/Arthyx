@@ -176,6 +176,52 @@ We welcome contributions from engineers passionate about quantitative finance an
 3.  Commit your changes with clear, semantic messages.
 4.  Submit a Pull Request detailing the technical implementation.
 
+## Heartbeat / cron setup
+
+Supabase free-tier inactivity pause is controlled by Supabase, so there is no guaranteed keep-alive trick inside this repo that can promise an always-on free project. If you need guaranteed uptime, the only fix is upgrading the Supabase project.
+
+This repo includes two pieces:
+
+- a direct GitHub Actions workflow at `.github/workflows/keep_alive.yml`
+- an optional app-level heartbeat endpoint at `/api/heartbeat`
+
+### Recommended GitHub Actions setup
+
+This follows the direct REST ping approach:
+
+1. In Supabase SQL Editor, run `supabase/keep_alive.sql`.
+2. In your GitHub repository secrets, add:
+   - `SUPABASE_URL` = your project URL, for example `https://your-project.supabase.co`
+   - `SUPABASE_KEY` = your publishable/anon key
+3. The workflow will ping:
+
+```text
+/rest/v1/project_heartbeat?select=id&limit=1
+```
+
+The included cron is set for `Asia/Kolkata` midnight on Friday and Sunday:
+
+```text
+30 18 * * 4,6
+```
+
+That is `18:30 UTC` on Thursday and Saturday, which becomes `00:00 IST` on Friday and Sunday.
+
+### Optional app heartbeat
+
+If you also want a protected health probe for your deployed app, set `HEARTBEAT_TOKEN` in the app environment and call:
+
+```text
+GET /api/heartbeat
+Authorization: Bearer <HEARTBEAT_TOKEN>
+```
+
+Notes:
+
+- Use the publishable/anon key for the GitHub Action, not the secret/service-role key.
+- `/api/health` now includes a direct Supabase probe so you can tell when storage is unavailable because the project is paused.
+- The GitHub Action creates recurring database activity, but Supabase can still change free-tier behavior in the future.
+
 ---
 
 **Engineered by [IndAlok](https://github.com/IndAlok)** | _Algorithmic Financial Intelligence for the Specialist._

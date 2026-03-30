@@ -3,15 +3,51 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 let supabaseInstance: SupabaseClient | null = null;
 let supabaseAdminInstance: SupabaseClient | null = null;
 
+function getSupabaseUrl(): string | undefined {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+}
+
+function getSupabaseAnonKey(): string | undefined {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+  );
+}
+
+function getSupabaseServiceRoleKey(): string | undefined {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY
+  );
+}
+
+export function isSupabaseDormancyError(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("project has been paused") ||
+    normalized.includes("project is paused") ||
+    normalized.includes("inactivity") ||
+    normalized.includes("540")
+  );
+}
+
+function formatSupabaseError(action: string, message: string): Error {
+  if (isSupabaseDormancyError(message)) {
+    return new Error(
+      `Supabase is unavailable because the project appears paused due to inactivity. ${action} can resume after the project wakes up, or you can avoid future pauses by upgrading the Supabase project.`,
+    );
+  }
+
+  return new Error(`${action}: ${message}`);
+}
+
 function getSupabaseClient(): SupabaseClient {
   if (supabaseInstance) {
     return supabaseInstance;
   }
 
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-  const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseKey = getSupabaseAnonKey();
 
   if (!supabaseUrl || !supabaseKey) {
     const missing: string[] = [];
@@ -34,15 +70,11 @@ function getSupabaseAdminClient(): SupabaseClient {
     return supabaseAdminInstance;
   }
 
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const supabaseUrl = getSupabaseUrl();
 
   // Server-only key. In Supabase dashboard this is typically labeled as the "Secret key".
   // Do NOT expose this to the browser (never put it in NEXT_PUBLIC_*).
-  const serviceRoleKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_SERVICE_KEY;
+  const serviceRoleKey = getSupabaseServiceRoleKey();
 
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error(
@@ -71,7 +103,7 @@ export async function uploadFile(
     });
 
   if (error) {
-    throw new Error(`Upload failed: ${error.message}`);
+    throw formatSupabaseError("Upload failed", error.message);
   }
 
   const { data: urlData } = supabase.storage
@@ -91,7 +123,7 @@ export async function deleteFile(
   const supabase = getSupabaseClient();
   const { error } = await supabase.storage.from(bucket).remove([path]);
   if (error) {
-    throw new Error(`Delete failed: ${error.message}`);
+    throw formatSupabaseError("Delete failed", error.message);
   }
 }
 
@@ -102,7 +134,7 @@ export async function deleteFileAdmin(
   const supabase = getSupabaseAdminClient();
   const { error } = await supabase.storage.from(bucket).remove([path]);
   if (error) {
-    throw new Error(`Admin delete failed: ${error.message}`);
+    throw formatSupabaseError("Admin delete failed", error.message);
   }
 }
 
@@ -120,11 +152,67 @@ export async function getSignedUploadUrl(
     .createSignedUploadUrl(path);
 
   if (error) {
-    throw new Error(`Signed URL failed: ${error.message}`);
+    throw formatSupabaseError("Signed URL failed", error.message);
   }
 
   return {
     signedUrl: data.signedUrl,
     path: data.path,
   };
+}
+
+export async function probeSupabase(): Promise<{
+  status: "ok" | "error";
+  detail: string;
+  httpStatus?: number;
+}> {
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseKey = getSupabaseServiceRoleKey() || getSupabaseAnonKey();
+
+  if (!supabaseUrl || !supabaseKey) {
+    return {
+      status: "error",
+      detail: "Supabase environment variables are missing",
+    };
+  }
+
+  try {
+    const response = await fetch(`${supabaseUrl}/rest/v1/`, {
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+      },
+      cache: "no-store",
+    });
+
+    if (response.ok) {
+      return {
+        status: "ok",
+        detail: "Supabase REST API reachable",
+        httpStatus: response.status,
+      };
+    }
+
+    const responseText = await response.text().catch(() => "");
+    const detail = responseText || response.statusText || "Unknown error";
+
+    if (isSupabaseDormancyError(detail) || response.status === 540) {
+      return {
+        status: "error",
+        detail: "Supabase project appears paused due to inactivity",
+        httpStatus: response.status,
+      };
+    }
+
+    return {
+      status: "error",
+      detail: `Supabase probe failed: HTTP ${response.status}`,
+      httpStatus: response.status,
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      detail: `Supabase probe failed: ${String(error)}`,
+    };
+  }
 }

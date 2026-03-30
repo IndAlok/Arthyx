@@ -28,6 +28,26 @@ interface UploadedFile {
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
+function normalizeUploadError(error: unknown): string {
+  const message =
+    error instanceof Error ? error.message : String(error || "Unknown error");
+  const normalized = message.toLowerCase();
+
+  if (
+    normalized.includes("project appears paused") ||
+    normalized.includes("project is paused") ||
+    normalized.includes("project has been paused")
+  ) {
+    return "Supabase storage looks paused from inactivity. Open the project in Supabase to wake it up, then retry the upload.";
+  }
+
+  if (normalized.includes("failed to fetch")) {
+    return "Upload could not reach storage. Check your deployed app URL, CORS, and Supabase env vars, then retry.";
+  }
+
+  return message;
+}
+
 const SUPPORTED_FORMATS = [
   { ext: "pdf", label: "PDF", color: "text-red-400" },
   { ext: "docx", label: "Word", color: "text-blue-400" },
@@ -285,7 +305,7 @@ export default function FileUpload({
               updated.set(file.name, {
                 ...uploadedFile,
                 status: "error",
-                message: String(error),
+                message: normalizeUploadError(error),
               });
               return updated;
             });

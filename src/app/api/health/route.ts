@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { healthCheck as neo4jHealthCheck } from "@/lib/neo4j";
 import { redisPing } from "@/lib/redis";
+import { probeSupabase } from "@/lib/supabase";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -108,6 +109,15 @@ export async function GET() {
       status: "error",
       connected: false,
       message: String(error),
+    };
+  }
+
+  if (env.supabaseUrl && env.supabaseAnon) {
+    services.supabase = await probeSupabase();
+  } else {
+    services.supabase = {
+      status: "error",
+      detail: "Missing Supabase env vars",
     };
   }
 
