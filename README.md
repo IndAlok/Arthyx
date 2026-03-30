@@ -219,6 +219,7 @@ Authorization: Bearer <HEARTBEAT_TOKEN>
 Notes:
 
 - Use the publishable/anon key for the GitHub Action, not the secret/service-role key.
+- If you use a modern `sb_publishable_...` key, send it only as `apikey` in the workflow. Do not reuse it as a `Bearer` token.
 - `/api/health` now includes a direct Supabase probe so you can tell when storage is unavailable because the project is paused.
 - The GitHub Action creates recurring database activity, but Supabase can still change free-tier behavior in the future.
 

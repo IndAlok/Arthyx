@@ -23,5 +23,4 @@ jobs:
             --retry-delay 5 \
             --retry-connrefused \
             "${{ secrets.SUPABASE_URL }}/rest/v1/project_heartbeat?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY }}"
+            -H "apikey: ${{ secrets.SUPABASE_KEY }}"
