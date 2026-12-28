@@ -35,10 +35,10 @@ jobs:
             gh api "repos/$GH_REPO/actions/runs?head_sha=$1&event=pull_request&per_page=100" -q '
               [.workflow_runs[] | if .status != "completed" then "running" else .conclusion end] | unique | join(" ")'
           }
-          # deploy builds and other apps count too.
+          # deploy builds count too, except the second cloudflare build: it can't build branches of a pages project.
           checks() {
             gh pr view "$1" --json statusCheckRollup -q '
-              [.statusCheckRollup[] | .state // (if .status != "COMPLETED" then "running" else .conclusion end) |
+              [.statusCheckRollup[] | select(.name != "Workers Builds: arthyx") | .state // (if .status != "COMPLETED" then "running" else .conclusion end) |
                 ascii_downcase] | unique | join(" ")'
           }
           passed() { [[ " $1 " == *" success "* ]] && [ -z "$(tr ' ' '\n' <<< "$1" | grep -vxE 'success|skipped|neutral')" ]; }
