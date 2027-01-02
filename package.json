@@ -43,6 +43,20 @@
     "eslint-config-next": "16.1.4",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "^3.0.0"
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "@cloudflare/next-on-pages": {
+      "cookie": "^0.7.2",
+      "esbuild": "^0.28.2",
+      "miniflare": "^5.20261217.1"
+    },
+    "google-gax": {
+      "rimraf": "^6.1.7"
+    },
+    "html-to-text": {
+      "domutils": "^4.1.0"
+    },
+    "ws": "^8.23.4"
   }
 }
